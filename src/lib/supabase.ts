@@ -23,7 +23,7 @@ export type Staff = {
   role: Role;
   cuts_hair: boolean;
   commission_pct: number;
-  invite_code: string | null;
+  invite_expires_at: string | null;
   active: boolean;
 };
 

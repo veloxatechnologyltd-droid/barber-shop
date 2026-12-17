@@ -3,7 +3,7 @@ import { KeyRound, Store } from "lucide-react";
 import { useAuth } from "../auth";
 import { normalizePhone } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Button, Card, ErrorText, Field, Input } from "../ui";
+import { Button, Card, ErrorText, Field, Input, useBusy } from "../ui";
 
 export default function Onboarding() {
   const { refresh, signOut, session, loadError } = useAuth();
@@ -12,34 +12,37 @@ export default function Onboarding() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy();
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
+  // One id per form: pressing Create again (or a network retry) returns the same shop.
+  const [shopId] = useState(() => crypto.randomUUID());
 
-  async function create(e: React.FormEvent) {
+  const create = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = phone.trim() ? normalizePhone(phone) : null;
-    if (phone.trim() && !p) return setErr("That phone number doesn't look right.");
-    setBusy(true);
-    setErr(null);
-    const { data, error } = await supabase.rpc("create_shop", { p_name: shopName, p_owner_name: name, p_phone: p });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    localStorage.setItem("barber.shop", data as string);
-    setCreated(true);
-    await refresh();
-  }
+    void run(async () => {
+      const p = phone.trim() ? normalizePhone(phone) : null;
+      if (phone.trim() && !p) return setErr("That phone number doesn't look right.");
+      setErr(null);
+      const { data, error } = await supabase.rpc("create_shop", { p_name: shopName, p_owner_name: name, p_phone: p, p_id: shopId });
+      if (error) return setErr(error.message === "shop limit reached (3)" ? "You already have 3 shops. Contact support to add more." : error.message);
+      localStorage.setItem("barber.shop", data as string);
+      setCreated(true);
+      await refresh();
+    });
+  };
 
-  async function join(e: React.FormEvent) {
+  const join = (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setErr(null);
-    const { data, error } = await supabase.rpc("claim_invite", { p_code: code });
-    setBusy(false);
-    if (error) return setErr(error.message === "invalid or used code" ? "That code is wrong or already used. Ask the owner for a new one." : error.message);
-    localStorage.setItem("barber.shop", data as string);
-    await refresh();
-  }
+    void run(async () => {
+      setErr(null);
+      const { data, error } = await supabase.rpc("claim_invite", { p_code: code });
+      if (error) return setErr(error.message);
+      if (!data) return setErr("That code is wrong, used or expired. Ask the owner for a new one.");
+      localStorage.setItem("barber.shop", data as string);
+      await refresh();
+    });
+  };
 
   return (
     <div className="flex min-h-full flex-col items-center justify-center bg-white px-5 py-10">
@@ -83,8 +86,8 @@ export default function Onboarding() {
 
         {mode === "create" && !created && (
           <form onSubmit={create} className="space-y-4">
-            <Field label="Shop name"><Input required value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="e.g. Kings Cut Barbering Salon" /></Field>
-            <Field label="Your name"><Input required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <Field label="Shop name"><Input required maxLength={80} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="e.g. Kings Cut Barbering Salon" /></Field>
+            <Field label="Your name"><Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Shop phone (optional)"><Input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 000 0000" /></Field>
             <p className="text-sm text-slate-500">We add a starter price list. You can change every price in Settings.</p>
             <ErrorText>{err}</ErrorText>

@@ -6,9 +6,11 @@
 
 import { supabase } from "./supabase";
 
+// Each job carries the user who made it. Only that user's session sends it, so on
+// a shared phone one person's queued sales are never sent under another login.
 export type Job =
-  | { id: string; kind: "sale"; payload: Record<string, unknown>; at: string }
-  | { id: string; kind: "expense"; payload: Record<string, unknown>; at: string };
+  | { id: string; kind: "sale"; payload: Record<string, unknown>; at: string; uid: string }
+  | { id: string; kind: "expense"; payload: Record<string, unknown>; at: string; uid: string };
 
 type Failed = Job & { error: string };
 
@@ -55,10 +57,12 @@ let flushing: Promise<void> | null = null;
 export function flush(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
+    const { data } = await supabase.auth.getSession();
+    const uid = data.session?.user.id;
+    if (!uid) return;
     while (true) {
-      const queue = pending();
-      if (!queue.length) break;
-      const job = queue[0];
+      const job = pending().find((j) => j.uid === uid);
+      if (!job) break;
       let err: string | null;
       try {
         err = await send(job);
@@ -75,6 +79,9 @@ export function flush(): Promise<void> {
   });
   return flushing;
 }
+
+/** Jobs still waiting that belong to this user. */
+export const pendingFor = (uid: string | undefined) => pending().filter((j) => j.uid === uid);
 
 export function enqueue(job: Omit<Job, "at">): Promise<void> {
   write(KEY, [...pending(), { ...job, at: new Date().toISOString() } as Job]);

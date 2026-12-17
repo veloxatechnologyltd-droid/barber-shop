@@ -31,6 +31,8 @@ export const useAuth = () => {
 };
 
 const SHOP_KEY = "barber.shop";
+// Explicit columns: invite codes are not readable from the table (see 0003).
+const STAFF_COLS = "id, shop_id, user_id, name, phone, role, cuts_hair, commission_pct, active, invite_expires_at";
 const cacheKey = (shopId: string) => `barber.cache.${shopId}`;
 
 function readCache(shopId: string): { staff: Staff[]; services: Service[]; memberships?: Membership[] } | null {
@@ -65,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     const { data, error } = await supabase
       .from("staff")
-      .select("*, shops(*)")
+      .select(`${STAFF_COLS}, shops(*)`)
       .eq("user_id", uid)
       .eq("active", true);
     if (error) {
@@ -83,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     setLoadError(null);
-    const ms = (data ?? []) as Membership[];
+    const ms = (data ?? []) as unknown as Membership[]; // shops(*) is a to-one join
     setMemberships(ms);
     const current = ms.find((m) => m.shop_id === localStorage.getItem(SHOP_KEY)) ?? ms[0];
     if (!current) {
@@ -93,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShopId(current.shop_id);
     localStorage.setItem(SHOP_KEY, current.shop_id);
     const [st, sv] = await Promise.all([
-      supabase.from("staff").select("*").eq("shop_id", current.shop_id).order("created_at"),
+      supabase.from("staff").select(STAFF_COLS).eq("shop_id", current.shop_id).order("created_at"),
       supabase.from("services").select("*").eq("shop_id", current.shop_id).order("sort").order("name"),
     ]);
     const staffRows = (st.data ?? []) as Staff[];

@@ -64,5 +64,18 @@ npm run test:db        # migrations + role/tenant security tests in a throwaway 
 
 - Vercel project `magra` (team `ananse`, account veloxatechnologyltd-droid). Deploy: `vercel deploy --prod`.
 - Supabase project `barber-shop` (`etmjdlztaudhkjplfmmt`). Email confirmation is off for the pilot.
-- `0001_init.sql` was applied through the SQL Editor, so before the first `supabase db push` run
-  `npx supabase migration repair --status applied 0001` so it is not applied twice.
+- Migrations 0001–0003 were applied through the SQL Editor. Before the first `supabase db push`, run
+  `npx supabase migration repair --status applied 0001 0002 0003` so they are not applied twice.
+- **Deploy order:** apply a new migration to production *before* deploying app code that needs it.
+
+## Security model
+
+- **Row-level security on every table**; each shop sees only its own rows. Roles (owner / cashier / barber) are enforced in SQL, not just the UI.
+- **Least-privilege grants:** clients may only insert/update the specific columns the app edits (e.g. nobody can move a customer to another shop or rewrite who recorded an expense). Sales are written only through `record_sale` and cancelled only through `void_sale`.
+- **Idempotent writes:** sales, expenses, services, staff and shops use client-generated ids, so retries and offline replays never duplicate. `record_sale` and `create_shop` take advisory locks so even simultaneous retries are safe. Forms ignore double taps.
+- **Input limits** in the database: prices ≤ GH₵ 10,000, expenses ≤ GH₵ 1,000,000, no negative amounts, ≤ 20 items per sale, expense dates not in the future, text length caps, E.164 phones.
+- **Join codes:** 6 characters, single-use, expire after 7 days, hidden from table reads, 10 wrong guesses per hour then locked out.
+- **Audit log** (owner-only, append-only): price and staff changes, expense edits/deletes and sale cancellations, with who, when, old and new values.
+- **Offline queue** is tied to the user who recorded each sale; it is never sent under another login.
+- **Web:** strict Content-Security-Policy, no framing, HSTS, nosniff, restrictive Permissions-Policy. Only the publishable Supabase key ships to browsers.
+- Tests: `npm run test:db` (75 checks), run against a database as strict as hosted Supabase.

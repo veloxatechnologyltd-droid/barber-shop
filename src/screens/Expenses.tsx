@@ -4,7 +4,9 @@ import { useAuth } from "../auth";
 import { cedi, dayLabel, isoDate, Period, periodRange, toPesewas } from "../lib/format";
 import * as outbox from "../lib/outbox";
 import { Expense, PAY_LABEL, PayMethod, supabase } from "../lib/supabase";
-import { Button, Card, Empty, ErrorText, Field, Input, PageHeader, Segmented, Sheet, must, notifyChanged, toast, useLoad } from "../ui";
+import { Button, Card, Empty, ErrorText, Field, Input, PageHeader, Segmented, Sheet, must, notifyChanged, toast, useBusy, useLoad } from "../ui";
+
+const MAX_EXPENSE = 100_000_000; // GHS 1,000,000, same cap as the database
 
 export const CATEGORIES = ["Rent", "Electricity", "Water", "Blades & supplies", "Products", "Staff pay", "Equipment & repairs", "Transport", "Other"];
 
@@ -30,12 +32,13 @@ export default function Expenses() {
   const total = (data ?? []).reduce((t, e) => t + e.amount, 0);
   const name = (id: string) => staff.find((s) => s.id === id)?.name ?? "";
 
-  async function remove(e: Expense) {
+  const [, runRemove] = useBusy();
+  const remove = (e: Expense) => runRemove(async () => {
     const { error } = await supabase.from("expenses").delete().eq("id", e.id);
     if (error) return toast(error.message);
     toast("Expense deleted");
     reload();
-  }
+  });
 
   return (
     <div>
@@ -85,21 +88,29 @@ function AddExpense({ open, onClose, shopId, meId }: { open: boolean; onClose: (
   const [err, setErr] = useState<string | null>(null);
   const p = toPesewas(amount);
 
-  async function save(e: React.FormEvent) {
+  const { session } = useAuth();
+  const [busy, run] = useBusy();
+
+  const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!category) return setErr("Choose a category");
-    if (!p) return setErr("Enter the amount");
-    const id = crypto.randomUUID();
-    await outbox.enqueue({
-      id,
-      kind: "expense",
-      payload: { id, shop_id: shopId, category, amount: p, payment, spent_on: day, note: note.trim() || null, recorded_by: meId },
+    void run(async () => {
+      if (!category) return setErr("Choose a category");
+      if (!p) return setErr("Enter the amount");
+      if (p > MAX_EXPENSE) return setErr("That amount is too large. Check it.");
+      const id = crypto.randomUUID();
+      const sent = outbox.enqueue({
+        id,
+        kind: "expense",
+        uid: session!.user.id,
+        payload: { id, shop_id: shopId, category, amount: p, payment, spent_on: day, note: note.trim() || null, recorded_by: meId },
+      });
+      setCategory(""); setAmount(""); setNote(""); setErr(null);
+      onClose();
+      await sent;
+      toast(outbox.failed().some((j) => j.id === id) ? "That expense could not be saved. See the red bar." : `Expense ${cedi(p)} saved`);
+      notifyChanged();
     });
-    toast(`Expense ${cedi(p)} saved`);
-    notifyChanged();
-    setCategory(""); setAmount(""); setNote(""); setErr(null);
-    onClose();
-  }
+  };
 
   return (
     <Sheet open={open} onClose={onClose} title="Add expense">
@@ -120,9 +131,9 @@ function AddExpense({ open, onClose, shopId, meId }: { open: boolean; onClose: (
               options={[{ value: "cash", label: "Cash" }, { value: "momo", label: "MoMo" }]} />
           </Field>
         </div>
-        <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. ECG prepaid" /></Field>
+        <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. ECG prepaid" maxLength={200} /></Field>
         <ErrorText>{err}</ErrorText>
-        <Button type="submit" size="lg" className="w-full">Save expense</Button>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>Save expense</Button>
       </form>
     </Sheet>
   );

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -199,3 +199,27 @@ export function must<T>(r: { data: T | null; error: { message: string } | null }
 export function Logo({ size = 40, className = "" }: { size?: number; className?: string }) {
   return <img src="/logo.svg" alt="Magra" width={size} height={size} className={`shrink-0 ${className}`} />;
 }
+
+/**
+ * Guard against double taps: `run` ignores calls while one is in flight.
+ * A ref (not state) so two taps in the same frame can't both get through.
+ */
+export function useBusy(): [boolean, <T>(fn: () => Promise<T>) => Promise<T | undefined>] {
+  const ref = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async <T,>(fn: () => Promise<T>) => {
+    if (ref.current) return undefined;
+    ref.current = true;
+    setBusy(true);
+    try {
+      return await fn();
+    } finally {
+      ref.current = false;
+      setBusy(false);
+    }
+  }, []);
+  return [busy, run];
+}
+
+/** Postgres unique violation: an insert with a client id that already landed. */
+export const isDuplicate = (e: { code?: string } | null) => e?.code === "23505";

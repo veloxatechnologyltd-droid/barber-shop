@@ -46,7 +46,7 @@ select claim_invite(:'code_barber');
 select claim_invite(:'code_barber');
 \set ON_ERROR_STOP 1
 reset role;
-select pg_temp.expect((select invite_code is null from staff where id = 'aaaaaaaa-0000-0000-0000-000000000002'), 'code is single-use');
+select pg_temp.expect((select invite_used_at is not null from staff where id = 'aaaaaaaa-0000-0000-0000-000000000002'), 'code is single-use');
 set role authenticated;
 
 -- Barber records own sale with a new customer; cannot record for others.

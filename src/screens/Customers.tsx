@@ -3,7 +3,7 @@ import { MessageCircle, Phone, Plus, Search, Users } from "lucide-react";
 import { useAuth } from "../auth";
 import { ago, cedi, daysAgo, displayPhone, normalizePhone, whatsappLink } from "../lib/format";
 import { Customer, supabase } from "../lib/supabase";
-import { Button, Card, Empty, ErrorText, Field, Input, PageHeader, Segmented, Sheet, must, toast, useLoad } from "../ui";
+import { Button, Card, Empty, ErrorText, Field, Input, PageHeader, Segmented, Sheet, isDuplicate, must, toast, useBusy, useLoad } from "../ui";
 
 type Filter = "all" | "missed" | "top";
 
@@ -94,6 +94,7 @@ function CustomerSheet({ customer, onClose, canEdit, onSaved }: { customer: Cust
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [busy, run] = useBusy();
   if (customer && loadedFor !== customer.id) {
     setLoadedFor(customer.id);
     setName(customer.name ?? "");
@@ -101,13 +102,13 @@ function CustomerSheet({ customer, onClose, canEdit, onSaved }: { customer: Cust
   }
   if (!customer) return null;
 
-  async function save() {
+  const save = () => run(async () => {
     const { error } = await supabase.from("customers").update({ name: name.trim() || null, notes: notes.trim() || null }).eq("id", customer!.id);
     if (error) return toast(error.message);
     toast("Saved");
     onSaved();
     onClose();
-  }
+  });
 
   return (
     <Sheet open onClose={onClose} title={customer.name || displayPhone(customer.phone)}>
@@ -119,9 +120,9 @@ function CustomerSheet({ customer, onClose, canEdit, onSaved }: { customer: Cust
       </dl>
       {canEdit ? (
         <div className="space-y-3">
-          <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Notes" hint="e.g. likes skin fade, no. 2 on top"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-          <Button className="w-full" onClick={() => void save()}>Save</Button>
+          <Field label="Name"><Input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Notes" hint="e.g. likes skin fade, no. 2 on top"><Input maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          <Button className="w-full" disabled={busy} onClick={() => void save()}>Save</Button>
         </div>
       ) : customer.notes && <p className="rounded-xl bg-slate-50 p-3 text-sm">{customer.notes}</p>}
     </Sheet>
@@ -133,25 +134,29 @@ function AddCustomer({ open, onClose, shopId, onSaved }: { open: boolean; onClos
   const [phone, setPhone] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  async function save(e: React.FormEvent) {
+  const [busy, run] = useBusy();
+  // The phone number is unique per shop, so a double tap or a retry cannot add the customer twice.
+  const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = normalizePhone(phone);
-    if (!p) return setErr("Enter a valid phone number");
-    const { error } = await supabase.from("customers").insert({ shop_id: shopId, name: name.trim() || null, phone: p });
-    if (error) return setErr(error.code === "23505" ? "A customer with this phone already exists" : error.message);
-    toast("Customer added");
-    setName(""); setPhone(""); setErr(null);
-    onSaved();
-    onClose();
-  }
+    void run(async () => {
+      const p = normalizePhone(phone);
+      if (!p) return setErr("Enter a valid phone number");
+      const { error } = await supabase.from("customers").insert({ shop_id: shopId, name: name.trim() || null, phone: p });
+      if (error) return setErr(isDuplicate(error) ? "A customer with this phone already exists" : error.message);
+      toast("Customer added");
+      setName(""); setPhone(""); setErr(null);
+      onSaved();
+      onClose();
+    });
+  };
 
   return (
     <Sheet open={open} onClose={onClose} title="Add customer">
       <form onSubmit={save} className="space-y-4">
-        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Name"><Input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Phone"><Input type="tel" inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 111 1111" /></Field>
         <ErrorText>{err}</ErrorText>
-        <Button type="submit" className="w-full">Add customer</Button>
+        <Button type="submit" className="w-full" disabled={busy}>Add customer</Button>
       </form>
     </Sheet>
   );

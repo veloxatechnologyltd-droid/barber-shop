@@ -1,7 +1,7 @@
 // The screen that has to be fast: pick service(s), barber, payment, save.
 // Writes go through the outbox, so it works with no network.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Minus, Pencil, Plus, UserRound } from "lucide-react";
 import { useAuth } from "../auth";
@@ -14,7 +14,7 @@ type Line = { service_id: string; name: string; list: number; price: number; qty
 const LAST_BARBER = "barber.lastBarber";
 
 export default function NewSale() {
-  const { shop, me, role, staff, services } = useAuth();
+  const { shop, me, role, staff, services, session } = useAuth();
   const barbers = staff.filter((s) => s.active && s.cuts_hair);
   const active = services.filter((s) => s.active);
 
@@ -71,12 +71,21 @@ export default function NewSale() {
     setLines((ls) => ls.flatMap((l) => (l.service_id !== id ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: l.qty + d }])));
 
   const phoneBad = phone.trim() !== "" && !e164;
-  const canSave = !!barber && lines.length > 0 && !phoneBad && !saving;
+  const canSave = !!barber && lines.length > 0 && !phoneBad;
 
+  // The job is written to the outbox synchronously and the form clears at once,
+  // so a second tap finds nothing to save. The ref guard covers same-frame taps.
+  const inFlight = useRef(false);
+  // Unlock only after React has re-rendered with the cleared form: until then a
+  // tap still sees the old lines in its closure and would save them again.
+  useEffect(() => {
+    if (lines.length === 0) inFlight.current = false;
+  }, [lines]);
   async function save() {
-    if (!canSave || !shop) return;
-    setSaving(true);
+    if (!canSave || !shop || !session || inFlight.current) return;
+    inFlight.current = true;
     const id = crypto.randomUUID();
+    const amount = total;
     const payload = {
       id,
       shop_id: shop.id,
@@ -87,16 +96,19 @@ export default function NewSale() {
       items: lines.map((l) => ({ service_id: l.service_id, qty: l.qty, price: l.price })),
     };
     if (role !== "barber") localStorage.setItem(LAST_BARBER, barber);
-    await outbox.enqueue({ id, kind: "sale", payload });
-    const stillWaiting = outbox.pending().some((j) => j.id === id);
-    toast(stillWaiting ? `Saved ${cedi(total)} offline. Will sync.` : `Saved ${cedi(total)}`);
-    notifyChanged();
+    const sent = outbox.enqueue({ id, kind: "sale", payload, uid: session.user.id });
     setLines([]);
     setPhone("");
     setCustName("");
     setShowCustomer(false);
     setPayment("cash");
+    setSaving(true);
+    await sent;
     setSaving(false);
+    const stillWaiting = outbox.pending().some((j) => j.id === id);
+    const failed = outbox.failed().some((j) => j.id === id);
+    toast(failed ? "That sale could not be saved. See the red bar." : stillWaiting ? `Saved ${cedi(amount)} offline. Will sync.` : `Saved ${cedi(amount)}`);
+    notifyChanged();
   }
 
   const payBlock = (
@@ -109,7 +121,7 @@ export default function NewSale() {
   );
   const saveBtn = (
     <Button size="lg" className="w-full" disabled={!canSave} onClick={() => void save()}>
-      {saving ? "Saving…" : lines.length ? `Save ${cedi(total)}` : "Tap a service"}
+      {lines.length ? `Save ${cedi(total)}` : saving ? "Saving…" : "Tap a service"}
     </Button>
   );
 
