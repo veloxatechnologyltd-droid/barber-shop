@@ -6,7 +6,7 @@ import { supabase } from "../lib/supabase";
 import { Button, Card, ErrorText, Field, Input } from "../ui";
 
 export default function Onboarding() {
-  const { refresh, signOut, session } = useAuth();
+  const { refresh, signOut, session, loadError } = useAuth();
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
   const [shopName, setShopName] = useState("");
   const [name, setName] = useState("");
@@ -14,6 +14,7 @@ export default function Onboarding() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [created, setCreated] = useState(false);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -25,6 +26,7 @@ export default function Onboarding() {
     setBusy(false);
     if (error) return setErr(error.message);
     localStorage.setItem("barber.shop", data as string);
+    setCreated(true);
     await refresh();
   }
 
@@ -45,7 +47,18 @@ export default function Onboarding() {
         <h1 className="text-2xl font-bold">Welcome</h1>
         <p className="mb-6 text-slate-500">Signed in as {session?.user.email}</p>
 
-        {mode === "choose" && (
+        {(loadError || created) && (
+          <div className="mb-6 space-y-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">
+            <p className="font-semibold">
+              {created ? "Your shop was created, but it could not be opened." : "We could not load your shop."}
+            </p>
+            {created && <p>Please don't create it again. Check your connection and try below.</p>}
+            {loadError && <p className="text-red-700">{loadError}</p>}
+            <Button variant="secondary" size="sm" onClick={() => void refresh()}>Try again</Button>
+          </div>
+        )}
+
+        {mode === "choose" && !created && (
           <div className="space-y-3">
             <button onClick={() => setMode("create")} className="w-full text-left">
               <Card className="flex items-center gap-4 p-4 hover:border-brand-500">
@@ -68,7 +81,7 @@ export default function Onboarding() {
           </div>
         )}
 
-        {mode === "create" && (
+        {mode === "create" && !created && (
           <form onSubmit={create} className="space-y-4">
             <Field label="Shop name"><Input required value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="e.g. Kings Cut Barbering Salon" /></Field>
             <Field label="Your name"><Input required value={name} onChange={(e) => setName(e.target.value)} /></Field>

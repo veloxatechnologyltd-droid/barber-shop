@@ -8,8 +8,6 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1] $$;
 grant usage on schema public, auth, storage to anon, authenticated;
--- Supabase grants every new table/function in public to anon + authenticated by
--- default; migrations then revoke what clients must not do. Mirror that here.
+-- Mirror the strict hosted default: new public tables are NOT exposed to anon
+-- or authenticated; migrations must GRANT what the app needs explicitly.
 grant all on all tables in schema storage to authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;

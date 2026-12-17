@@ -10,6 +10,8 @@ type Membership = Staff & { shops: Shop };
 type Ctx = {
   session: Session | null;
   loading: boolean;
+  /** Set when the shop could not be loaded (not just "user has no shop"). */
+  loadError: string | null;
   memberships: Membership[];
   shop: Shop | null;
   me: Staff | null;
@@ -42,6 +44,7 @@ function readCache(shopId: string): { staff: Staff[]; services: Service[]; membe
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [shopId, setShopId] = useState<string | null>(() => localStorage.getItem(SHOP_KEY));
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -73,10 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setMemberships(c.memberships);
         setStaff(c.staff);
         setServices(c.services);
+      } else {
+        setLoadError(error.message);
       }
       setLoading(false);
       return;
     }
+    setLoadError(null);
     const ms = (data ?? []) as Membership[];
     setMemberships(ms);
     const current = ms.find((m) => m.shop_id === localStorage.getItem(SHOP_KEY)) ?? ms[0];
@@ -110,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     session,
     loading,
+    loadError,
     memberships,
     shop: current?.shops ?? null,
     me: current,
