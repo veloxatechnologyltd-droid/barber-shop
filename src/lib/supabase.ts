@@ -12,7 +12,7 @@ export const supabase = createClient(url, key, {
 export type Role = "owner" | "cashier" | "barber";
 export type PayMethod = "cash" | "momo" | "card";
 
-export type Shop = { id: string; name: string; phone: string | null; location: string | null };
+export type Shop = { id: string; name: string; phone: string | null; location: string | null; paid_until?: string | null; suspended_reason?: string | null };
 
 export type Staff = {
   id: string;

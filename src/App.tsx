@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { CloudOff, LayoutDashboard, Plus, Receipt, Settings as Cog, Users, Wallet } from "lucide-react";
+import { CloudOff, LayoutDashboard, LogOut, Plus, Receipt, Settings as Cog, ShieldCheck, Users, Wallet } from "lucide-react";
 import { useAuth } from "./auth";
 import { Logo, Toaster } from "./ui";
 import * as outbox from "./lib/outbox";
@@ -11,9 +11,11 @@ import Sales from "./screens/Sales";
 import Expenses from "./screens/Expenses";
 import Customers from "./screens/Customers";
 import Settings from "./screens/Settings";
+import Admin from "./screens/Admin";
+import { Locked } from "./screens/Locked";
 import type { Role } from "./lib/supabase";
 
-export type Route = "home" | "sale" | "sales" | "expenses" | "customers" | "settings";
+export type Route = "home" | "sale" | "sales" | "expenses" | "customers" | "settings" | "admin";
 
 const NAV: { route: Route; label: string; icon: typeof Plus; roles: Role[] }[] = [
   { route: "home", label: "Home", icon: LayoutDashboard, roles: ["owner", "cashier", "barber"] },
@@ -40,7 +42,7 @@ function useOutboxCount() {
 }
 
 export default function App() {
-  const { session, loading, me, shop, role } = useAuth();
+  const { session, loading, me, shop, role, isAdmin, blocked, locked } = useAuth();
   const [route, go] = useRoute();
   const ob = useOutboxCount();
   const waiting = ob % 1000;
@@ -53,9 +55,25 @@ export default function App() {
         <Logo size={56} className="animate-pulse" />
       </div>
     );
+  if (blocked) return (<><Locked kind="blocked" /><Toaster /></>);
+
+  // A super admin without a shop of their own goes straight to the admin panel.
+  if ((!me || !shop || !role) && isAdmin)
+    return (
+      <div className="min-h-full">
+        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+          <div className="flex items-center gap-2 font-bold"><Logo size={32} /> Magra admin</div>
+          <SignOutButton />
+        </header>
+        <div className="mx-auto max-w-5xl px-4 py-6 lg:px-8"><Admin /></div>
+        <Toaster />
+      </div>
+    );
+  if ((!me || !shop || !role) && locked.length) return (<><Locked kind="shop" /><Toaster /></>);
   if (!me || !shop || !role) return (<><Onboarding /><Toaster /></>);
 
   const nav = NAV.filter((n) => n.roles.includes(role));
+  if (isAdmin) nav.push({ route: "admin", label: "Magra admin", icon: ShieldCheck, roles: [role] });
   const allowed = nav.some((n) => n.route === route) ? route : "home";
 
   const screen = {
@@ -65,6 +83,7 @@ export default function App() {
     expenses: <Expenses />,
     customers: <Customers />,
     settings: <Settings />,
+    admin: <Admin />,
   }[allowed];
 
   // Phone bottom bar: Home, Sales, [+], Customers, More. Expenses live under More.
@@ -149,6 +168,15 @@ function Tab({ n, active, go }: { n: (typeof NAV)[number]; active: boolean; go: 
     >
       <n.icon size={22} strokeWidth={active ? 2.4 : 2} />
       {n.route === "settings" ? "More" : n.label}
+    </button>
+  );
+}
+
+function SignOutButton() {
+  const { signOut } = useAuth();
+  return (
+    <button onClick={() => void signOut()} className="flex items-center gap-2 text-sm font-medium text-slate-600">
+      <LogOut size={16} /> Sign out
     </button>
   );
 }

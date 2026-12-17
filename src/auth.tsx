@@ -5,14 +5,26 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 import type { Session } from "@supabase/supabase-js";
 import { Role, Service, Shop, Staff, supabase } from "./lib/supabase";
 
-type Membership = Staff & { shops: Shop };
+export type ShopStatus = "active" | "suspended" | "expired";
+export type Membership = Staff & { shops: Shop; status: ShopStatus };
+
+type MembershipsReply = {
+  is_admin: boolean;
+  blocked: { reason: string; at: string } | null;
+  memberships: { staff: Staff; shop: Shop; status: ShopStatus }[];
+};
 
 type Ctx = {
   session: Session | null;
   loading: boolean;
   /** Set when the shop could not be loaded (not just "user has no shop"). */
   loadError: string | null;
+  /** Shops the user can use right now (not suspended or expired). */
   memberships: Membership[];
+  /** Shops the user belongs to that are suspended or past their paid-until date. */
+  locked: Membership[];
+  isAdmin: boolean;
+  blocked: { reason: string; at: string } | null;
   shop: Shop | null;
   me: Staff | null;
   role: Role | null;
@@ -32,10 +44,12 @@ export const useAuth = () => {
 
 const SHOP_KEY = "barber.shop";
 // Explicit columns: invite codes are not readable from the table (see 0003).
+// Memberships come from my_memberships(), which also says if the shop is
+// suspended/expired or the user is blocked (plain table reads would just be empty).
 const STAFF_COLS = "id, shop_id, user_id, name, phone, role, cuts_hair, commission_pct, active, invite_expires_at";
 const cacheKey = (shopId: string) => `barber.cache.${shopId}`;
 
-function readCache(shopId: string): { staff: Staff[]; services: Service[]; memberships?: Membership[] } | null {
+function readCache(shopId: string): { staff: Staff[]; services: Service[]; memberships?: Membership[]; isAdmin?: boolean } | null {
   try {
     return JSON.parse(localStorage.getItem(cacheKey(shopId)) ?? "null");
   } catch {
@@ -47,7 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [all, setAll] = useState<Membership[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [blocked, setBlocked] = useState<{ reason: string; at: string } | null>(null);
   const [shopId, setShopId] = useState<string | null>(() => localStorage.getItem(SHOP_KEY));
   const [staff, setStaff] = useState<Staff[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -65,17 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!uid) return;
-    const { data, error } = await supabase
-      .from("staff")
-      .select(`${STAFF_COLS}, shops(*)`)
-      .eq("user_id", uid)
-      .eq("active", true);
+    const { data, error } = await supabase.rpc("my_memberships");
     if (error) {
       // Offline: fall back to the last known shop.
       const id = localStorage.getItem(SHOP_KEY);
       const c = id ? readCache(id) : null;
       if (c?.memberships) {
-        setMemberships(c.memberships);
+        setAll(c.memberships);
+        setIsAdmin(!!c.isAdmin);
         setStaff(c.staff);
         setServices(c.services);
       } else {
@@ -85,8 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     setLoadError(null);
-    const ms = (data ?? []) as unknown as Membership[]; // shops(*) is a to-one join
-    setMemberships(ms);
+    const reply = data as MembershipsReply;
+    setIsAdmin(reply.is_admin);
+    setBlocked(reply.blocked);
+    const everything: Membership[] = reply.memberships.map((m) => ({ ...m.staff, shops: m.shop, status: m.status }));
+    setAll(everything);
+    const ms = everything.filter((m) => m.status === "active");
+    if (reply.blocked) {
+      setLoading(false);
+      return;
+    }
     const current = ms.find((m) => m.shop_id === localStorage.getItem(SHOP_KEY)) ?? ms[0];
     if (!current) {
       setLoading(false);
@@ -102,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const serviceRows = (sv.data ?? []) as Service[];
     setStaff(staffRows);
     setServices(serviceRows);
-    localStorage.setItem(cacheKey(current.shop_id), JSON.stringify({ staff: staffRows, services: serviceRows, memberships: ms }));
+    localStorage.setItem(cacheKey(current.shop_id), JSON.stringify({ staff: staffRows, services: serviceRows, memberships: ms, isAdmin: reply.is_admin }));
     setLoading(false);
   }, [uid]);
 
@@ -113,13 +134,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [uid, refresh]);
 
-  const current = memberships.find((m) => m.shop_id === shopId) ?? null;
+  const memberships = all.filter((m) => m.status === "active");
+  const current = blocked ? null : memberships.find((m) => m.shop_id === shopId) ?? null;
 
   const value: Ctx = {
     session,
     loading,
     loadError,
     memberships,
+    locked: all.filter((m) => m.status !== "active"),
+    isAdmin: isAdmin && !blocked,
+    blocked,
     shop: current?.shops ?? null,
     me: current,
     role: current?.role ?? null,
@@ -134,7 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await supabase.auth.signOut();
       localStorage.removeItem(SHOP_KEY);
-      setMemberships([]);
+      setAll([]);
+      setIsAdmin(false);
+      setBlocked(null);
       setStaff([]);
       setServices([]);
     },

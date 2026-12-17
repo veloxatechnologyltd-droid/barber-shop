@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, KeyRound, LogOut, Plus, Share2, Wallet } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Plus, Share2, ShieldCheck, Wallet } from "lucide-react";
 import { useAuth } from "../auth";
 import { cedi, normalizePhone, pesewasToInput, toPesewas } from "../lib/format";
 import { Role, ROLE_LABEL, Service, Staff, supabase } from "../lib/supabase";
@@ -8,11 +8,20 @@ import * as outbox from "../lib/outbox";
 import { InstallGuideCard } from "../components/InstallHelp";
 
 export default function Settings() {
-  const { role, me, shop, memberships, selectShop, signOut, session } = useAuth();
+  const { role, me, shop, memberships, selectShop, signOut, session, isAdmin } = useAuth();
   return (
     <div className="space-y-6">
       <PageHeader title={role === "owner" ? "Settings" : "More"} />
 
+      {isAdmin && (
+        <a href="#/admin" className="block lg:hidden">
+          <Card className="flex items-center gap-3 p-4">
+            <div className="rounded-xl bg-brand-700 p-2.5 text-white"><ShieldCheck size={20} /></div>
+            <span className="flex-1 font-medium">Magra admin</span>
+            <ChevronRight className="text-slate-400" />
+          </Card>
+        </a>
+      )}
       {role !== "barber" && (
         <a href="#/expenses" className="block lg:hidden">
           <Card className="flex items-center gap-3 p-4">

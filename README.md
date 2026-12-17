@@ -64,9 +64,19 @@ npm run test:db        # migrations + role/tenant security tests in a throwaway 
 
 - Vercel project `magra` (team `ananse`, account veloxatechnologyltd-droid). Deploy: `vercel deploy --prod`.
 - Supabase project `barber-shop` (`etmjdlztaudhkjplfmmt`). Email confirmation is off for the pilot.
-- Migrations 0001–0003 were applied through the SQL Editor. Before the first `supabase db push`, run
-  `npx supabase migration repair --status applied 0001 0002 0003` so they are not applied twice.
+- Migrations 0001–0004 were applied through the SQL Editor. Before the first `supabase db push`, run
+  `npx supabase migration repair --status applied 0001 0002 0003 0004` so they are not applied twice.
 - **Deploy order:** apply a new migration to production *before* deploying app code that needs it.
+
+## Super admin
+
+Magra super admins see every shop (read-only), and can suspend/restore a shop, set a shop's
+paid-until date (the shop locks the day after), and block/unblock any person. Every action is in
+the admin activity log. Admin status can only be granted with SQL in the Supabase dashboard:
+
+```sql
+insert into platform_admins (user_id) select id from auth.users where email = 'you@example.com';
+```
 
 ## Security model
 
@@ -78,4 +88,4 @@ npm run test:db        # migrations + role/tenant security tests in a throwaway 
 - **Audit log** (owner-only, append-only): price and staff changes, expense edits/deletes and sale cancellations, with who, when, old and new values.
 - **Offline queue** is tied to the user who recorded each sale; it is never sent under another login.
 - **Web:** strict Content-Security-Policy, no framing, HSTS, nosniff, restrictive Permissions-Policy. Only the publishable Supabase key ships to browsers.
-- Tests: `npm run test:db` (75 checks), run against a database as strict as hosted Supabase.
+- Tests: `npm run test:db` (112 checks), run against a database as strict as hosted Supabase.
