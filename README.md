@@ -1,5 +1,7 @@
 # Magra
 
+Live: https://magra-omega.vercel.app
+
 Sales, expenses and customer tracking for barbershops. Works on phones (iPhone
 and Android, installs to the home screen) and on desktop, and keeps recording
 sales when the network drops.
@@ -57,3 +59,10 @@ npm run test:db        # migrations + role/tenant security tests in a throwaway 
 2. In Supabase Auth settings set the Site URL to your app domain.
 3. Host the static build (`npm run build` → `dist/`) on Vercel, Netlify or Cloudflare Pages
    with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set.
+
+### Current production
+
+- Vercel project `magra` (team `ananse`, account veloxatechnologyltd-droid). Deploy: `vercel deploy --prod`.
+- Supabase project `barber-shop` (`etmjdlztaudhkjplfmmt`). Email confirmation is off for the pilot.
+- `0001_init.sql` was applied through the SQL Editor, so before the first `supabase db push` run
+  `npx supabase migration repair --status applied 0001` so it is not applied twice.
