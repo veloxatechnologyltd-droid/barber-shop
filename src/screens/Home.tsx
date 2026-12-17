@@ -3,6 +3,7 @@ import { Plus, Wallet } from "lucide-react";
 import type { Route } from "../App";
 import { useAuth } from "../auth";
 import BarChart from "../components/BarChart";
+import { InstallBanner } from "../components/InstallHelp";
 import { cedi, Period, periodRange } from "../lib/format";
 import { Report, supabase } from "../lib/supabase";
 import { Button, Card, ErrorText, Logo, Segmented, must, useLoad } from "../ui";
@@ -45,6 +46,7 @@ export default function Home({ go }: { go: (r: Route) => void }) {
         </div>
       </div>
 
+      <InstallBanner className="mb-5" />
       <Segmented className="mb-5 w-full sm:w-auto" value={period} onChange={setPeriod} options={PERIODS} />
       <ErrorText>{error}</ErrorText>
 

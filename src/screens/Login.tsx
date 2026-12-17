@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
 import { Button, ErrorText, Field, Input, Logo, Segmented } from "../ui";
+import { InstallBanner } from "../components/InstallHelp";
 
 export default function Login() {
   const [mode, setMode] = useState<"in" | "up">("in");
@@ -58,6 +59,7 @@ export default function Login() {
             {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
           </Button>
         </form>
+        <InstallBanner className="mt-6" />
         <p className="mt-6 text-center text-sm text-slate-500">
           Barber or cashier? Create an account, then enter the join code from your shop owner.
         </p>

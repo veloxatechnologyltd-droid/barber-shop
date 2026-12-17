@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ChevronRight, KeyRound, LogOut, Plus, Share2, Smartphone, Wallet } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Plus, Share2, Wallet } from "lucide-react";
 import { useAuth } from "../auth";
 import { cedi, normalizePhone, pesewasToInput, toPesewas } from "../lib/format";
 import { Role, ROLE_LABEL, Service, Staff, supabase } from "../lib/supabase";
 import { Button, Card, ErrorText, Field, Input, PageHeader, Segmented, Sheet, isDuplicate, toast, useBusy } from "../ui";
 import * as outbox from "../lib/outbox";
+import { InstallGuideCard } from "../components/InstallHelp";
 
 export default function Settings() {
   const { role, me, shop, memberships, selectShop, signOut, session } = useAuth();
@@ -46,13 +47,7 @@ export default function Settings() {
               </Field>
             </div>
           )}
-          <div className="flex gap-3 p-4 text-sm text-slate-600">
-            <Smartphone size={18} className="mt-0.5 shrink-0 text-brand-700" />
-            <p>
-              <b>Put it on your home screen.</b> iPhone: open in Safari, tap Share, then "Add to Home Screen".
-              Android: open in Chrome, tap ⋮, then "Install app" or "Add to Home screen".
-            </p>
-          </div>
+          <InstallGuideCard />
           <SignOut onSignOut={signOut} uid={session?.user.id} />
         </Card>
       </section>
